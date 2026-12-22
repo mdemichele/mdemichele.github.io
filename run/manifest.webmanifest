@@ -1,0 +1,2 @@
+{ "name": "Run", "short_name": "Run", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#ffffff", "theme_color": "#a8321f",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }] }

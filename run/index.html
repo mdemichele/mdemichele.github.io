@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Run</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#a8321f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Run">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+  :root { --track: #a8321f; --ink: #161616; --soft: #5a5a5a; --rule: #d9d9d9; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { margin: 0; background: #fff; color: var(--ink); font: 17px/1.45 "Avenir Next", system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+  button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  :focus-visible { outline: 3px solid #1a5fd0; outline-offset: 3px; }
+  p { margin: 0; }
+  .num { font-family: "Avenir Next Condensed", "Arial Narrow", system-ui, sans-serif; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+  .side { padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
+
+  #start { position: relative; overflow: hidden; background: var(--track); color: #fff; padding-top: calc(env(safe-area-inset-top) + 40px); padding-bottom: 44px; text-align: center; }
+  #start svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #go { position: relative; width: 190px; height: 190px; border-radius: 50%; background: #fff; color: var(--track); font-size: 44px; }
+  #start p { position: relative; margin: 26px auto 0; max-width: 34ch; }
+  h1 { font-size: 26px; line-height: 1.1; margin: 28px 0 6px; }
+  #runs { list-style: none; margin: 0 0 40px; padding: 0; }
+  #runs li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 14px; padding: 14px 0; border-top: 1px solid var(--rule); }
+  #runs .num { font-size: 30px; }
+  #runs span { color: var(--soft); }
+  .text { min-height: 44px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+
+  #live { min-height: 100%; display: flex; flex-direction: column; padding-top: calc(env(safe-area-inset-top) + 16px); padding-bottom: calc(env(safe-area-inset-bottom) + 20px); }
+  #note { min-height: 3em; font-weight: 600; }
+  .stat { flex: 1; display: flex; flex-direction: column; justify-content: center; border-top: 1px solid var(--rule); }
+  .stat .num { font-size: min(27vw, 17vh); }
+  #dist { font-size: min(40vw, 25vh); color: var(--track); }
+  .stat span { font-size: 19px; color: var(--soft); }
+  .acts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px; padding-top: 16px; }
+  .acts button { min-height: 76px; border-radius: 10px; font-size: 22px; font-weight: 700; background: #ececec; }
+  .acts .main { background: var(--track); color: #fff; }
+  #pause { position: relative; overflow: hidden; }
+  #pause::before { content: ""; position: absolute; inset: 0; background: rgb(0 0 0 / .18); transform: scaleX(0); transform-origin: left; }
+  #pause.held::before { transform: none; transition: transform .7s linear; }
+  #pause b { position: relative; }
+
+  #toast { position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 16px); display: flex; justify-content: space-between; align-items: center; padding: 8px 18px; background: var(--ink); color: #fff; border-radius: 10px; }
+</style>
+</head>
+<body>
+<main id="home" hidden>
+  <section id="start" class="side">
+    <svg viewBox="0 0 400 340" preserveAspectRatio="xMidYMid slice" aria-hidden="true" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="3">
+      <path d="M-40 60H200a110 110 0 0 1 0 220H-40M-40 20H200a150 150 0 0 1 0 300H-40M-40-20H200a190 190 0 0 1 0 380H-40M-40-60H200a230 230 0 0 1 0 460H-40"/>
+    </svg>
+    <button id="go" class="num">Start</button>
+    <p id="tip">Keep the screen on while you run. Your phone stops sharing GPS when it locks.</p>
+  </section>
+  <section class="side">
+    <h1>Past runs</h1>
+    <p id="empty">Your runs will show up here.</p>
+    <ul id="runs"></ul>
+  </section>
+</main>
+
+<main id="live" class="side" hidden>
+  <p id="note" role="status"></p>
+  <div class="stat"><div id="dist" class="num">0.00</div><span>miles</span></div>
+  <div class="stat"><div id="time" class="num">0:00</div><span>time</span></div>
+  <div class="stat"><div id="pace" class="num">–:––</div><span id="pacelabel">current pace, per mile</span></div>
+  <div class="acts" id="running"><button id="pause"><b>Hold to pause</b></button></div>
+  <div class="acts" id="paused"><button id="finish">Finish</button><button id="resume" class="main">Resume</button></div>
+  <div class="acts" id="waiting"><button id="cancel">Cancel</button></div>
+  <div class="acts" id="saving"><button id="discard">Discard</button><button id="save" class="main">Save run</button></div>
+</main>
+<div id="toast" role="status" hidden><span></span><button class="text" id="undo">Undo</button></div>
+
+<script src="track.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
+const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } };
+
+let runs = read("runs", []);  // { at, m, ms, gap }, newest first
+let run = read("current", null); // { at, state, ms, from, track }; saved as it goes, so a reload doesn't lose it
+let watch = null, lock = null, trouble = "", noLock = false, saved = 0;
+
+const elapsed = () => run.ms + (run.from ? Date.now() - run.from : 0);
+function keep() { saved = Date.now(); write("current", run); }
+
+function listen() {
+  if (watch !== null) navigator.geolocation.clearWatch(watch);
+  watch = navigator.geolocation.watchPosition((p) => {
+    if (!run || !["waiting", "running"].includes(run.state)) return;
+    const good = addFix(run.track, { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() });
+    trouble = good || run.state === "waiting" || p.coords.accuracy <= WEAK ? "" : "Weak GPS signal. Distance will catch up when it improves.";
+    if (good && run.state === "waiting") { run.state = "running"; run.at = run.from = Date.now(); keep(); }
+    if (Date.now() - saved > 5000) keep();
+    draw();
+  }, (e) => {
+    if (!run || !["waiting", "running"].includes(run.state)) return;
+    trouble = e.code === 1 ? "Location is off for this app. Allow it in Settings, Privacy & Security, Location Services, Safari Websites, then try again."
+      : "Can't find GPS right now. Try moving into the open.";
+    draw();
+  }, { enableHighAccuracy: true, maximumAge: 0 });
+}
+async function stayAwake() {
+  try { lock = await navigator.wakeLock.request("screen"); noLock = false; } catch { noLock = true; }
+  if (run) draw();
+}
+function rest() {
+  if (watch !== null) navigator.geolocation.clearWatch(watch);
+  watch = null; lock?.release(); lock = null; trouble = "";
+}
+
+function draw() {
+  $("home").hidden = !!run; $("live").hidden = !run;
+  if (!run) return drawLog();
+  const { state, track } = run, ms = elapsed(), over = state === "saving";
+  for (const id of ["waiting", "running", "paused", "saving"]) $(id).hidden = id !== state;
+  $("dist").textContent = miles(track.dist);
+  $("time").textContent = clock(ms / 1000);
+  $("pace").textContent = paceText(over ? ms / 1000 / (track.dist / MILE) : state === "running" ? pace(track, Date.now()) : null);
+  $("pacelabel").textContent = over ? "average pace, per mile" : "current pace, per mile";
+  const lost = track.gap >= 60000 && ["running", "saving"].includes(state) ? `GPS was off for ${clock(track.gap / 1000)}, so distance may read short.` : "";
+  $("note").textContent = trouble || { waiting: "Finding GPS. Your time starts when it's ready.", paused: "Paused", saving: lost || "Nice run.",
+    running: noLock ? "Your screen may lock. Set Auto-Lock to Never while you run." : lost }[state];
+}
+function drawLog() {
+  $("empty").hidden = runs.length > 0;
+  $("runs").replaceChildren(...runs.map((r) => {
+    const li = document.createElement("li"), when = new Date(r.at);
+    const day = when.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: when.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+    li.innerHTML = '<div><div class="num"></div><span></span></div><button class="text">Delete</button>';
+    li.querySelector(".num").textContent = `${miles(r.m)} mi`;
+    li.querySelector("span").textContent = `${day}, ${clock(r.ms / 1000)}, ${paceText(r.ms / 1000 / (r.m / MILE))} per mile`;
+    li.querySelector("button").setAttribute("aria-label", `Delete ${day}, ${miles(r.m)} miles`);
+    li.querySelector("button").onclick = () => {
+      const before = runs; runs = runs.filter((x) => x !== r); write("runs", runs); draw();
+      toast("Run deleted", () => { runs = before; write("runs", runs); draw(); });
+    };
+    return li;
+  }));
+}
+let undo, hideToast;
+function toast(text, back) {
+  $("toast").firstElementChild.textContent = text; undo = back; $("undo").hidden = !back; $("toast").hidden = false;
+  clearTimeout(hideToast); hideToast = setTimeout(() => ($("toast").hidden = true), 7000);
+}
+$("undo").onclick = () => { undo(); $("toast").hidden = true; };
+
+$("go").onclick = () => {
+  if (!navigator.geolocation) return toast("This browser can't use GPS.");
+  $("toast").hidden = true;
+  run = { at: Date.now(), state: "waiting", ms: 0, from: null, track: newTrack() };
+  listen(); stayAwake(); navigator.storage?.persist?.(); draw(); scrollTo(0, 0);
+};
+function pauseRun() {
+  if (run?.state !== "running") return;
+  run.ms = elapsed(); run.from = null; run.state = "paused"; breakTrack(run.track); rest(); keep(); draw();
+}
+// Pausing takes a hold, so a stray touch can't stop a run.
+let holding;
+const letGo = () => { clearTimeout(holding); $("pause").classList.remove("held"); };
+$("pause").onpointerdown = () => { $("pause").classList.add("held"); holding = setTimeout(() => { letGo(); pauseRun(); }, 700); };
+for (const type of ["pointerup", "pointerleave", "pointercancel"]) $("pause").addEventListener(type, letGo);
+$("pause").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (!e.repeat) pauseRun(); } };
+$("pause").oncontextmenu = (e) => e.preventDefault();
+$("resume").onclick = () => { run.state = "running"; run.from = Date.now(); keep(); listen(); stayAwake(); draw(); };
+$("finish").onclick = () => { run.state = "saving"; rest(); keep(); draw(); };
+function done() { run = null; rest(); try { localStorage.removeItem("current"); } catch {} draw(); scrollTo(0, 0); }
+$("cancel").onclick = done;
+$("save").onclick = () => {
+  const next = [{ at: run.at, m: run.track.dist, ms: run.ms, gap: run.track.gap }, ...runs];
+  if (!write("runs", next)) { trouble = "This phone wouldn't save the run. Free up some space and try again."; return draw(); }
+  runs = next; done();
+};
+$("discard").onclick = () => { const old = run; done(); toast("Run discarded", () => { run = old; keep(); draw(); }); };
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") { if (run) keep(); return; }
+  if (run && ["waiting", "running"].includes(run.state)) { listen(); stayAwake(); }
+});
+setInterval(() => { if (run?.state === "running") draw(); }, 500);
+if (run && ["waiting", "running"].includes(run.state)) { listen(); stayAwake(); }
+draw();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
